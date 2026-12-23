@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>For You</title>
+<style>
+*{margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Georgia,serif}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+#text{position:fixed;left:0;right:0;bottom:0;padding:40px 16px 7%;text-align:center;pointer-events:none;background:linear-gradient(transparent,#000c)}
+#phrase{font-size:clamp(28px,8vw,56px);font-style:italic;line-height:1.3}
+#lang{font-size:15px;opacity:.75;margin-top:6px}
+button{font:inherit;font-size:17px;border:0;border-radius:30px;padding:12px 24px;margin:6px;background:#ff4f81;color:#fff;cursor:pointer;pointer-events:auto}
+.screen{position:fixed;inset:0;display:flex;background:#1b0a14f5;text-align:center;overflow:auto;padding:24px;z-index:2}
+.box{margin:auto;max-width:480px;width:100%}
+.screen p{font-size:20px;line-height:1.7;margin:14px 0;white-space:pre-line;overflow-wrap:anywhere}
+#pass{font:18px system-ui;padding:12px;border-radius:12px;border:0;width:100%;text-align:center;margin-bottom:10px}
+textarea{width:100%;height:130px;border-radius:12px;border:0;padding:12px;font:18px system-ui}
+#saved{font:italic 18px Georgia,serif;margin-bottom:8px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="text"><div id="saved"></div><div id="phrase"></div><div id="lang"></div><button id="add">✍️ Add a note</button></div>
+
+<div class="screen" id="intro"><div class="box"><p id="hello">I made something for you</p><button id="open">Tap to open 💌</button></div></div>
+<div class="screen" id="editor" hidden><div class="box"><p>Write your note</p><textarea id="note" maxlength="140"></textarea><button id="save">Save</button><button id="cancel">Cancel</button></div></div>
+<div class="screen" id="letter" hidden><div class="box"><p id="words"></p><button id="ask">One last question…</button></div></div>
+<div class="screen" id="question" hidden><div class="box"><p>Will you be mine forever? 💍</p><button class="yes">Yes</button><button class="yes">Of course yes</button></div></div>
+<div class="screen" id="end" hidden><div class="box"><p>I love you, today and always ❤️</p><button id="again">See it again</button></div></div>
+<script>
+const love = [
+["English","I love you"],["Hindi","मैं तुमसे प्यार करता हूँ"],["Marathi","माझं तुझ्यावर प्रेम आहे"],
+["Gujarati","હું તને પ્રેમ કરું છું"],["Bengali","আমি তোমাকে ভালোবাসি"],["Punjabi","ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ"],
+["Tamil","நான் உன்னை காதலிக்கிறேன்"],["Telugu","నేను నిన్ను ప్రేమిస్తున్నాను"],["Kannada","ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ"],
+["Malayalam","ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു"],["Odia","ମୁଁ ତୁମକୁ ଭଲ ପାଏ"],["Urdu","میں تم سے پیار کرتا ہوں"],
+["Nepali","म तिमीलाई माया गर्छु"],["Sinhala","මම ඔයාට ආදරෙයි"],["French","Je t’aime"],["Spanish","Te amo"],
+["Italian","Ti amo"],["German","Ich liebe dich"],["Portuguese","Eu te amo"],["Dutch","Ik hou van jou"],
+["Swedish","Jag älskar dig"],["Norwegian","Jeg elsker deg"],["Danish","Jeg elsker dig"],["Finnish","Minä rakastan sinua"],
+["Icelandic","Ég elska þig"],["Polish","Kocham cię"],["Czech","Miluji tě"],["Slovak","Ľúbim ťa"],
+["Hungarian","Szeretlek"],["Romanian","Te iubesc"],["Greek","Σ’ αγαπώ"],["Russian","Я тебя люблю"],
+["Ukrainian","Я тебе кохаю"],["Bulgarian","Обичам те"],["Serbian","Волим те"],["Croatian","Volim te"],
+["Albanian","Të dua"],["Lithuanian","Aš tave myliu"],["Latvian","Es tevi mīlu"],["Estonian","Ma armastan sind"],
+["Turkish","Seni seviyorum"],["Arabic","أحبك"],["Persian","دوستت دارم"],["Hebrew","אני אוהב אותך"],
+["Chinese","我爱你"],["Japanese","愛してる"],["Korean","사랑해"],["Thai","ฉันรักคุณ"],
+["Vietnamese","Anh yêu em"],["Indonesian","Aku cinta kamu"],["Malay","Saya cintakan awak"],["Filipino","Mahal kita"],
+["Burmese","ချစ်တယ်"],["Khmer","ខ្ញុំស្រលាញ់អ្នក"],["Swahili","Nakupenda"],["Zulu","Ngiyakuthanda"],
+["Afrikaans","Ek is lief vir jou"],["Irish","Is breá liom thú"],["Welsh","Rwy’n dy garu di"],["Latin","Te amo"],
+["Esperanto","Mi amas vin"],["Hawaiian","Aloha wau iā ʻoe"]
+];
+// ✏️ WRITE YOUR LETTER between the two ` marks
+const LETTER = `My love,
+
+Thank you for being mine.`;
+const $ = id => document.getElementById(id);
+const view = $("c"), v = view.getContext("2d");
+const make = () => Object.assign(document.createElement("canvas"), {width: W, height: H});
+const W = 1440, H = Math.round(W * Math.min(2.2, Math.max(.6, innerHeight / innerWidth)));
+view.width = W; view.height = H;
+const photos = [];
+let n = -1, grey, colour, start = 0, finger = null;
+
+// All the tiny words, drawn once
+const words = make();
+(function(){
+  const g = words.getContext("2d");
+  g.font = "bold 13px system-ui, sans-serif"; g.fillStyle = "#fff"; g.textBaseline = "top";
+  let k = 0;
+  for (let y = 0; y < H; y += 13)
+    for (let x = -(y * 7 % 90); x < W; k++){
+      const t = love[k % love.length][1];
+      g.fillText(t, x, y);
+      x += g.measureText(t).width + 4;
+    }
+})();
+
+// Builds the photo out of words
+function portrait(img, black){
+  const p = make(), g = p.getContext("2d");
+  const r = Math.max(W / img.width, H / img.height);
+  g.drawImage(img, (W - img.width * r) / 2, (H - img.height * r) * .3, img.width * r, img.height * r);
+  if (black){ g.globalCompositeOperation = "saturation"; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
+  const out = make(), o = out.getContext("2d");
+  o.drawImage(words, 0, 0);
+  o.globalCompositeOperation = "source-in";
+  o.drawImage(p, 0, 0);
+  o.globalCompositeOperation = "destination-over";
+  o.globalAlpha = .3; o.drawImage(p, 0, 0);
+  o.globalAlpha = 1; o.fillStyle = "#000"; o.fillRect(0, 0, W, H);
+  return out;
+}
+
+const spot = make(), sc = spot.getContext("2d");
+function frame(now){
+  requestAnimationFrame(frame);
+  if (!grey) return;
+  const t = (now - start) / 1000;
+  const z = 1 + 11 * Math.pow(1 - Math.min(t / 6, 1), 3);
+  v.fillStyle = "#000"; v.fillRect(0, 0, W, H);
+  v.save();
+  v.translate(W / 2, H * .4); v.scale(z, z); v.translate(-W / 2, -H * .4);
+  v.drawImage(grey, 0, 0);
+  if (t > 6){  // a circle of colour floats over the photo, or follows her finger
+    const x = finger ? finger.x : W * (.5 + .28 * Math.sin(t * .8));
+    const y = finger ? finger.y : H * (.4 + .18 * Math.sin(t * 1.3));
+    const R = W * .24, fade = sc.createRadialGradient(x, y, R * .4, x, y, R);
+    fade.addColorStop(0, "#000"); fade.addColorStop(1, "#0000");
+    sc.globalCompositeOperation = "source-over"; sc.clearRect(0, 0, W, H);
+    sc.fillStyle = fade; sc.fillRect(0, 0, W, H);
+    sc.globalCompositeOperation = "source-in"; sc.drawImage(colour, 0, 0);
+    v.globalAlpha = Math.min(t - 6, 1);
+    v.drawImage(spot, 0, 0);
+  }
+  v.restore();
+}
+
+function next(){
+  n++;
+  const img = photos[n % photos.length];
+  grey = portrait(img, true); colour = portrait(img, false);
+  start = performance.now(); finger = null;
+  const [lang, phrase] = love[n % love.length];
+  showNote();
+  $("phrase").textContent = phrase;
+  $("lang").textContent = lang + " · double tap for the next one";
+}
+
+function point(e){
+  const b = view.getBoundingClientRect();
+  finger = {x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height};
+}
+let down = null, lastTap = 0;
+view.addEventListener("pointerdown", e => down = {x: e.clientX, y: e.clientY});
+view.addEventListener("pointermove", e => { if (down) point(e); });
+view.addEventListener("pointerup", e => {
+  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && photos.length){
+    if (e.timeStamp - lastTap < 400){ lastTap = 0; if ((n + 1) % photos.length) next(); else $("letter").hidden = false; } else lastTap = e.timeStamp;
+  }
+  down = null;
+});
+view.addEventListener("pointercancel", () => down = null);
+
+// Loads from the Photo folder: photo1, photo2, photo3 ... until a number is missing
+const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+async function openAll(){
+  $("open").disabled = true; $("hello").textContent = "Opening…";
+  photos.length = 0;
+  for (let k = 1; k <= 200; k++){
+    let img = null;
+    for (const ext of ["jpg","jpeg","png","JPG","webp"])
+      if (img = await load(`Photo/photo${k}.${ext}`)) break;
+    if (!img) break;
+    photos.push(img);
+  }
+  if (photos.length){ $("words").textContent = LETTER; $("intro").hidden = true; n = -1; next(); }
+  else $("hello").textContent = "No photos found yet";
+  $("open").disabled = false;
+}
+requestAnimationFrame(frame);
+
+// Notes are kept on the phone of the person who writes them
+const notes = {};
+const key = () => "note" + (n % photos.length + 1);
+try { for (let k = 1; k <= 200; k++){ const t = localStorage.getItem("note" + k); if (t) notes["note" + k] = t; } } catch {}
+function showNote(){ $("saved").textContent = notes[key()] || ""; $("add").textContent = notes[key()] ? "✍️ Edit note" : "✍️ Add a note"; }
+
+$("open").onclick = openAll;
+
+$("add").onclick = () => { $("note").value = notes[key()] || ""; $("editor").hidden = false; };
+$("cancel").onclick = () => $("editor").hidden = true;
+$("save").onclick = () => {
+  notes[key()] = $("note").value.trim();
+  try { localStorage.setItem(key(), notes[key()]); } catch {}
+  $("editor").hidden = true; showNote();
+};
+$("ask").onclick = () => { $("letter").hidden = true; $("question").hidden = false; };
+document.querySelectorAll(".yes").forEach(b => b.onclick = () => { $("question").hidden = true; $("end").hidden = false; });
+$("again").onclick = () => { $("end").hidden = true; n = -1; next(); };
+</script>
+</body>
+</html>
