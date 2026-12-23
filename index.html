@@ -27,7 +27,7 @@ textarea{width:100%;height:130px;border-radius:12px;border:0;padding:12px;font:1
 <canvas id="c"></canvas>
 <div id="text"><div id="saved"></div><button id="add">✍️ Add a note</button></div>
 
-<div class="screen" id="intro"><div class="box"><p id="hello">I made something for you</p><p style="font-size:15px;opacity:.7">Double tap a photo to see the next one</p><button id="open">Tap to open 💌</button></div></div>
+<div class="screen" id="intro"><div class="box"><p id="hello">I made something for you</p><p style="font-size:15px;opacity:.7">Double tap for the next photo · pinch to zoom</p><button id="open">Tap to open 💌</button></div></div>
 <div class="screen" id="editor" hidden><div class="box"><p>Write your note</p><textarea id="note" maxlength="140"></textarea><button id="save">Save</button><button id="cancel">Cancel</button></div></div>
 <div class="screen" id="letter" hidden><div class="box"><p id="words"></p><button id="ask">One last question…</button></div></div>
 <div class="screen" id="question" hidden><div class="box"><p>Will you be mine forever? 💍</p><button class="yes">Yes</button><button class="yes">Of course yes</button></div></div>
@@ -59,18 +59,19 @@ Thank you for being mine.`;
 const $ = id => document.getElementById(id);
 const view = $("c"), v = view.getContext("2d");
 const make = () => Object.assign(document.createElement("canvas"), {width: W, height: H});
-const W = 1080, H = Math.round(W * Math.min(2.2, Math.max(.6, innerHeight / innerWidth)));
+const W = 1440, H = Math.round(W * Math.min(2.2, Math.max(.6, innerHeight / innerWidth)));
 view.width = W; view.height = H;
 const photos = [];
+let photo, pan = {s: 1, x: 0, y: 0};
 let n = -1, grey, colour, start = 0, finger = null;
 
 // All the tiny words, drawn once
 const words = make();
 (function(){
   const g = words.getContext("2d");
-  g.font = "bold 10px system-ui, sans-serif"; g.fillStyle = "#fff"; g.textBaseline = "top";
+  g.font = "bold 11px system-ui, sans-serif"; g.fillStyle = "#fff"; g.textBaseline = "top";
   let k = 0;
-  for (let y = 0; y < H; y += 10)
+  for (let y = 0; y < H; y += 11)
     for (let x = -(y * 7 % 70); x < W; k++){
       const t = love[k % love.length][1];
       g.fillText(t, x, y);
@@ -78,21 +79,26 @@ const words = make();
     }
 })();
 
+function place(img){
+  const r = Math.max(W / img.width, H / img.height);
+  return [(W - img.width * r) / 2, (H - img.height * r) * .3, img.width * r, img.height * r];
+}
+
 // Builds the photo out of words
 const work = make(), text = make(), greyC = make(), colourC = make();
 function portrait(img, black, out){
   const g = work.getContext("2d");
   g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
-  const r = Math.max(W / img.width, H / img.height);
-  g.drawImage(img, (W - img.width * r) / 2, (H - img.height * r) * .3, img.width * r, img.height * r);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(img, ...place(img));
   if (black){ g.globalCompositeOperation = "saturation"; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
   const o = out.getContext("2d"), t = text.getContext("2d");
   t.globalCompositeOperation = "source-over"; t.clearRect(0, 0, W, H);
   t.drawImage(words, 0, 0);
   t.globalCompositeOperation = "source-in"; t.drawImage(work, 0, 0);
   o.globalCompositeOperation = "source-over"; o.globalAlpha = 1; o.fillStyle = "#000"; o.fillRect(0, 0, W, H);
-  o.globalAlpha = .78; o.drawImage(work, 0, 0);
-  o.globalCompositeOperation = "lighter"; o.globalAlpha = .4; o.drawImage(text, 0, 0);
+  o.drawImage(work, 0, 0);
+  o.globalCompositeOperation = "lighter"; o.globalAlpha = .18; o.drawImage(text, 0, 0);
   o.globalCompositeOperation = "source-over"; o.globalAlpha = 1;
   return out;
 }
@@ -104,6 +110,8 @@ function frame(now){
   const t = (now - start) / 1000;
   const z = 1 + 11 * Math.pow(1 - Math.min(t / 6, 1), 3);
   v.fillStyle = "#000"; v.fillRect(0, 0, W, H);
+  v.save();
+  v.translate(pan.x, pan.y); v.scale(pan.s, pan.s);
   v.save();
   v.translate(W / 2, H * .4); v.scale(z, z); v.translate(-W / 2, -H * .4);
   v.drawImage(grey, 0, 0);
@@ -119,30 +127,69 @@ function frame(now){
     v.drawImage(spot, 0, 0);
   }
   v.restore();
+  if (pan.s > 1.05){  // zooming in shows the real photo, without words
+    v.globalAlpha = Math.min((pan.s - 1.05) / .7, 1);
+    v.imageSmoothingQuality = "high";
+    v.drawImage(photo, ...place(photo));
+  }
+  v.restore();
 }
 
 function next(){
   n++;
   const img = photos[n % photos.length];
+  photo = img; pan = {s: 1, x: 0, y: 0};
   grey = portrait(img, true, greyC); colour = portrait(img, false, colourC);
   start = performance.now(); finger = null;
   showNote();
 }
 
-function point(e){
-  const b = view.getBoundingClientRect();
-  finger = {x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height};
-}
+// One finger: move colour (or move the photo when zoomed). Two fingers: zoom.
+const fingers = new Map();
 let down = null, lastTap = 0;
-view.addEventListener("pointerdown", e => down = {x: e.clientX, y: e.clientY});
-view.addEventListener("pointermove", e => { if (down) point(e); });
+function at(e){
+  const b = view.getBoundingClientRect();
+  return {x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height};
+}
+function move(s, x, y){  // keeps the photo filling the screen
+  pan = {s, x: Math.min(0, Math.max(W - W * s, x)), y: Math.min(0, Math.max(H - H * s, y))};
+}
+function zoomAt(s, from, to){
+  s = Math.min(5, Math.max(1, s));
+  const k = s / pan.s;
+  move(s, to.x - (from.x - pan.x) * k, to.y - (from.y - pan.y) * k);
+}
+const middle = ([a, b]) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y)});
+view.addEventListener("pointerdown", e => {
+  view.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, at(e));
+  down = fingers.size === 1 ? {x: e.clientX, y: e.clientY} : null;
+});
+view.addEventListener("pointermove", e => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  const now = at(e);
+  if (fingers.size === 2){
+    const a = middle([...fingers.values()]);
+    fingers.set(e.pointerId, now);
+    const b = middle([...fingers.values()]);
+    if (a.d) zoomAt(pan.s * b.d / a.d, a, b);
+    start = Math.min(start, performance.now() - 7000);  // skip the opening zoom
+  } else {
+    fingers.set(e.pointerId, now);
+    if (pan.s > 1) move(pan.s, pan.x + now.x - old.x, pan.y + now.y - old.y);
+    else finger = now;
+  }
+});
 view.addEventListener("pointerup", e => {
-  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && photos.length){
+  fingers.delete(e.pointerId);
+  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12 && photos.length){
     if (e.timeStamp - lastTap < 400){ lastTap = 0; if ((n + 1) % photos.length) next(); else $("letter").hidden = false; } else lastTap = e.timeStamp;
   }
   down = null;
 });
-view.addEventListener("pointercancel", () => down = null);
+view.addEventListener("pointercancel", e => { fingers.delete(e.pointerId); down = null; });
+view.addEventListener("wheel", e => { e.preventDefault(); const p = at(e); zoomAt(pan.s * (e.deltaY < 0 ? 1.15 : .87), p, p); }, {passive: false});
 
 // Loads from the Photo folder: photo1, photo2, photo3 ... (missing numbers are skipped)
 const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
