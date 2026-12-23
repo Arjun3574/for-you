@@ -9,7 +9,7 @@
 *{margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Georgia,serif}
 canvas{display:block;width:100%;height:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;cursor:pointer}
-#text{position:fixed;left:0;right:0;bottom:0;padding:40px 16px calc(24px + env(safe-area-inset-bottom));text-align:center;pointer-events:none;background:linear-gradient(transparent,#000c)}
+#text{position:fixed;left:0;right:0;bottom:0;padding:40px 16px calc(24px + env(safe-area-inset-bottom));text-align:center;pointer-events:none;text-shadow:0 1px 6px #000}
 #phrase{font-size:clamp(28px,8vw,56px);font-style:italic;line-height:1.3}
 #lang{font-size:15px;opacity:.75;margin-top:6px}
 button{font:inherit;font-size:17px;border:0;border-radius:30px;padding:12px 24px;margin:6px;background:#ff4f81;color:#fff;cursor:pointer;pointer-events:auto}
@@ -19,15 +19,15 @@ button{touch-action:manipulation;min-height:48px}
 .screen p{font-size:20px;line-height:1.7;margin:14px 0;white-space:pre-line;overflow-wrap:anywhere}
 #pass{font:18px system-ui;padding:12px;border-radius:12px;border:0;width:100%;text-align:center;margin-bottom:10px}
 textarea{width:100%;height:130px;border-radius:12px;border:0;padding:12px;font:18px system-ui}
-#saved{font:italic 18px Georgia,serif;margin-bottom:8px;overflow-wrap:anywhere}
+#saved{font:italic 18px Georgia,serif;color:#fff;margin-bottom:8px;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="text"><div id="saved"></div><div id="phrase"></div><div id="lang"></div><button id="add">✍️ Add a note</button></div>
+<div id="text"><div id="saved"></div><button id="add">✍️ Add a note</button></div>
 
-<div class="screen" id="intro"><div class="box"><p id="hello">I made something for you</p><button id="open">Tap to open 💌</button></div></div>
+<div class="screen" id="intro"><div class="box"><p id="hello">I made something for you</p><p style="font-size:15px;opacity:.7">Double tap a photo to see the next one</p><button id="open">Tap to open 💌</button></div></div>
 <div class="screen" id="editor" hidden><div class="box"><p>Write your note</p><textarea id="note" maxlength="140"></textarea><button id="save">Save</button><button id="cancel">Cancel</button></div></div>
 <div class="screen" id="letter" hidden><div class="box"><p id="words"></p><button id="ask">One last question…</button></div></div>
 <div class="screen" id="question" hidden><div class="box"><p>Will you be mine forever? 💍</p><button class="yes">Yes</button><button class="yes">Of course yes</button></div></div>
@@ -79,21 +79,21 @@ const words = make();
 })();
 
 // Builds the photo out of words
-const work = make(), greyC = make(), colourC = make();
+const work = make(), text = make(), greyC = make(), colourC = make();
 function portrait(img, black, out){
   const g = work.getContext("2d");
   g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
   const r = Math.max(W / img.width, H / img.height);
   g.drawImage(img, (W - img.width * r) / 2, (H - img.height * r) * .3, img.width * r, img.height * r);
   if (black){ g.globalCompositeOperation = "saturation"; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
-  const o = out.getContext("2d");
-  o.globalCompositeOperation = "source-over"; o.globalAlpha = 1; o.clearRect(0, 0, W, H);
-  o.drawImage(words, 0, 0);
-  o.globalCompositeOperation = "source-in";
-  o.drawImage(work, 0, 0);
-  o.globalCompositeOperation = "destination-over";
-  o.globalAlpha = .3; o.drawImage(work, 0, 0);
-  o.globalAlpha = 1; o.fillStyle = "#000"; o.fillRect(0, 0, W, H);
+  const o = out.getContext("2d"), t = text.getContext("2d");
+  t.globalCompositeOperation = "source-over"; t.clearRect(0, 0, W, H);
+  t.drawImage(words, 0, 0);
+  t.globalCompositeOperation = "source-in"; t.drawImage(work, 0, 0);
+  o.globalCompositeOperation = "source-over"; o.globalAlpha = 1; o.fillStyle = "#000"; o.fillRect(0, 0, W, H);
+  o.globalAlpha = .78; o.drawImage(work, 0, 0);
+  o.globalCompositeOperation = "lighter"; o.globalAlpha = .4; o.drawImage(text, 0, 0);
+  o.globalCompositeOperation = "source-over"; o.globalAlpha = 1;
   return out;
 }
 
@@ -126,10 +126,7 @@ function next(){
   const img = photos[n % photos.length];
   grey = portrait(img, true, greyC); colour = portrait(img, false, colourC);
   start = performance.now(); finger = null;
-  const [lang, phrase] = love[n % love.length];
   showNote();
-  $("phrase").textContent = phrase;
-  $("lang").textContent = lang + " · double tap for the next one";
 }
 
 function point(e){
