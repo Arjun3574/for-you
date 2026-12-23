@@ -147,17 +147,24 @@ view.addEventListener("pointerup", e => {
 });
 view.addEventListener("pointercancel", () => down = null);
 
-// Loads from the Photo folder: photo1, photo2, photo3 ... until a number is missing
+// Loads from the Photo folder: photo1, photo2, photo3 ... (missing numbers are skipped)
 const load = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 async function openAll(){
   $("open").disabled = true; $("hello").textContent = "Opening…";
   photos.length = 0;
-  for (let k = 1; k <= 200; k++){
-    let img = null;
-    for (const ext of ["jpg","jpeg","png","JPG","webp"])
-      if (img = await load(`Photo/photo${k}.${ext}`)) break;
-    if (!img) break;
-    photos.push(img);
+  // Looks at 10 numbers at a time and skips missing ones
+  for (let first = 1; first <= 200; first += 10){
+    const group = await Promise.all(Array.from({length: 10}, async (_, i) => {
+      const k = first + i;
+      for (const ext of ["jpg","jpeg","png","JPG","webp"]){
+        const img = await load(`Photo/photo${k}.${ext}`);
+        if (img){ img.num = k; return img; }
+      }
+      return null;
+    }));
+    const found = group.filter(Boolean);
+    if (!found.length) break;  // ten empty numbers in a row: the end
+    photos.push(...found);
   }
   if (photos.length){ $("words").textContent = LETTER; $("intro").hidden = true; n = -1; next(); }
   else $("hello").textContent = "No photos found yet";
@@ -167,7 +174,7 @@ requestAnimationFrame(frame);
 
 // Notes are kept on the phone of the person who writes them
 const notes = {};
-const key = () => "note" + (n % photos.length + 1);
+const key = () => "note" + photos[n % photos.length].num;
 try { for (let k = 1; k <= 200; k++){ const t = localStorage.getItem("note" + k); if (t) notes["note" + k] = t; } } catch {}
 function showNote(){ $("saved").textContent = notes[key()] || ""; $("add").textContent = notes[key()] ? "✍️ Edit note" : "✍️ Add a note"; }
 
