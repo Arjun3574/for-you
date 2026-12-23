@@ -2,17 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>For You</title>
 <style>
 *{margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#000;color:#fff;font-family:Georgia,serif}
-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
-#text{position:fixed;left:0;right:0;bottom:0;padding:40px 16px 7%;text-align:center;pointer-events:none;background:linear-gradient(transparent,#000c)}
+canvas{display:block;width:100%;height:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;cursor:pointer}
+#text{position:fixed;left:0;right:0;bottom:0;padding:40px 16px calc(24px + env(safe-area-inset-bottom));text-align:center;pointer-events:none;background:linear-gradient(transparent,#000c)}
 #phrase{font-size:clamp(28px,8vw,56px);font-style:italic;line-height:1.3}
 #lang{font-size:15px;opacity:.75;margin-top:6px}
 button{font:inherit;font-size:17px;border:0;border-radius:30px;padding:12px 24px;margin:6px;background:#ff4f81;color:#fff;cursor:pointer;pointer-events:auto}
+button{touch-action:manipulation;min-height:48px}
 .screen{position:fixed;inset:0;display:flex;background:#1b0a14f5;text-align:center;overflow:auto;padding:24px;z-index:2}
 .box{margin:auto;max-width:480px;width:100%}
 .screen p{font-size:20px;line-height:1.7;margin:14px 0;white-space:pre-line;overflow-wrap:anywhere}
@@ -58,7 +59,7 @@ Thank you for being mine.`;
 const $ = id => document.getElementById(id);
 const view = $("c"), v = view.getContext("2d");
 const make = () => Object.assign(document.createElement("canvas"), {width: W, height: H});
-const W = 1440, H = Math.round(W * Math.min(2.2, Math.max(.6, innerHeight / innerWidth)));
+const W = 1080, H = Math.round(W * Math.min(2.2, Math.max(.6, innerHeight / innerWidth)));
 view.width = W; view.height = H;
 const photos = [];
 let n = -1, grey, colour, start = 0, finger = null;
@@ -67,28 +68,31 @@ let n = -1, grey, colour, start = 0, finger = null;
 const words = make();
 (function(){
   const g = words.getContext("2d");
-  g.font = "bold 13px system-ui, sans-serif"; g.fillStyle = "#fff"; g.textBaseline = "top";
+  g.font = "bold 10px system-ui, sans-serif"; g.fillStyle = "#fff"; g.textBaseline = "top";
   let k = 0;
-  for (let y = 0; y < H; y += 13)
-    for (let x = -(y * 7 % 90); x < W; k++){
+  for (let y = 0; y < H; y += 10)
+    for (let x = -(y * 7 % 70); x < W; k++){
       const t = love[k % love.length][1];
       g.fillText(t, x, y);
-      x += g.measureText(t).width + 4;
+      x += g.measureText(t).width + 3;
     }
 })();
 
 // Builds the photo out of words
-function portrait(img, black){
-  const p = make(), g = p.getContext("2d");
+const work = make(), greyC = make(), colourC = make();
+function portrait(img, black, out){
+  const g = work.getContext("2d");
+  g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
   const r = Math.max(W / img.width, H / img.height);
   g.drawImage(img, (W - img.width * r) / 2, (H - img.height * r) * .3, img.width * r, img.height * r);
   if (black){ g.globalCompositeOperation = "saturation"; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
-  const out = make(), o = out.getContext("2d");
+  const o = out.getContext("2d");
+  o.globalCompositeOperation = "source-over"; o.globalAlpha = 1; o.clearRect(0, 0, W, H);
   o.drawImage(words, 0, 0);
   o.globalCompositeOperation = "source-in";
-  o.drawImage(p, 0, 0);
+  o.drawImage(work, 0, 0);
   o.globalCompositeOperation = "destination-over";
-  o.globalAlpha = .3; o.drawImage(p, 0, 0);
+  o.globalAlpha = .3; o.drawImage(work, 0, 0);
   o.globalAlpha = 1; o.fillStyle = "#000"; o.fillRect(0, 0, W, H);
   return out;
 }
@@ -120,7 +124,7 @@ function frame(now){
 function next(){
   n++;
   const img = photos[n % photos.length];
-  grey = portrait(img, true); colour = portrait(img, false);
+  grey = portrait(img, true, greyC); colour = portrait(img, false, colourC);
   start = performance.now(); finger = null;
   const [lang, phrase] = love[n % love.length];
   showNote();
