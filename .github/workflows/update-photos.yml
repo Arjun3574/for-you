@@ -1,0 +1,67 @@
+name: Update Photos & Publish
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'Photo/list.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Rebuild Photo/list.json
+        run: |
+          python3 - <<'EOF'
+          import json, os
+
+          folder = "Photo"
+          os.makedirs(folder, exist_ok=True)
+          exts = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+          files = sorted(
+              f for f in os.listdir(folder)
+              if os.path.isfile(os.path.join(folder, f))
+              and os.path.splitext(f)[1].lower() in exts
+          )
+          with open(os.path.join(folder, "list.json"), "w", encoding="utf-8") as out:
+              json.dump(files, out, ensure_ascii=False, separators=(",", ":"))
+          print(f"Updated Photo/list.json with {len(files)} photo(s):", files)
+          EOF
+
+      - name: Commit updated Photo/list.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Photo/list.json
+          if git diff --cached --quiet; then
+            echo "No changes to Photo/list.json"
+          else
+            git commit -m "Auto-update Photo/list.json"
+            git push
+          fi
+
+      - name: Upload site to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
